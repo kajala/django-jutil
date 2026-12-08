@@ -14,6 +14,7 @@ class Command(SafeCommand):
         parser.add_argument("to", type=str)
         parser.add_argument("--cc", type=str)
         parser.add_argument("--bcc", type=str)
+        parser.add_argument("--reply-to", type=str)
         parser.add_argument("--sender", type=str)
         parser.add_argument("--subject", type=str)
         parser.add_argument("--body", type=str)
@@ -49,6 +50,7 @@ class Command(SafeCommand):
                 files,
                 bcc_recipients=kw["bcc"],
                 cc_recipients=kw["cc"],
+                reply_to_recipients=kw["reply_to"],
                 exceptions=True,
             )
         elif kw["sendgrid"]:
@@ -61,6 +63,7 @@ class Command(SafeCommand):
                 files,
                 bcc_recipients=kw["bcc"],
                 cc_recipients=kw["cc"],
+                reply_to_recipients=kw["reply_to"],
                 exceptions=True,
             )
         else:
@@ -73,6 +76,7 @@ class Command(SafeCommand):
                 files,
                 bcc_recipients=kw["bcc"],
                 cc_recipients=kw["cc"],
+                reply_to_recipients=kw["reply_to"],
                 exceptions=True,
             )
 

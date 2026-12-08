@@ -34,7 +34,7 @@ from rest_framework.exceptions import NotAuthenticated
 from jutil.admin import admin_log, admin_obj_url, admin_obj_link, ModelAdminBase, get_admin_log
 from jutil.auth import AuthUserMixin, get_auth_user, get_auth_user_or_none
 from jutil.command import add_date_range_arguments, parse_date_range_arguments, get_command_by_name, get_command_name
-from jutil.email import make_email_recipient_list
+from jutil.email import make_email_recipient_list, make_email_recipient
 from jutil.middleware import EnsureOriginMiddleware, LogExceptionMiddleware, EnsureLanguageCookieMiddleware
 from jutil.model import (
     is_model_field_changed,
@@ -1806,6 +1806,14 @@ class Tests(TestCase, TestSetupMixin):
         xml_bytes = xml_content.encode("utf-8")
         data = xml_to_dict(xml_bytes, array_tags=["ItemList"])
         self.assertEqual(data.get("ItemList"), ["1", "2"])
+
+    def test_make_email_recipient2(self):
+        res = make_email_recipient('"Jani Kajala" <jani.kajala@example.com>')
+        self.assertEqual(res, ("Jani Kajala", "jani.kajala@example.com"))
+        res = make_email_recipient("jani.kajala@example.com")
+        self.assertEqual(res, ("jani.kajala@example.com", "jani.kajala@example.com"))
+        res = make_email_recipient(("Jani Kajala", "jani.kajala@example.com"))
+        self.assertEqual(res, ("Jani Kajala", "jani.kajala@example.com"))
 
 
 dummy_admin_func_a.short_description = "A"  # type: ignore

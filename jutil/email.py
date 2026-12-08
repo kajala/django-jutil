@@ -19,13 +19,14 @@ def make_email_recipient(val: Union[str, Tuple[str, str]]) -> Tuple[str, str]:
     :return: (name, email)
     """
     if isinstance(val, str):
-        res = parseaddr(val.strip())
+        val = val.strip()
+        res = parseaddr(val)
         if len(res) != 2 or not res[1]:
             raise ValidationError(_("Invalid email recipient: {}".format(val)))
         return res[0] or res[1], res[1]
     if len(val) != 2:
         raise ValidationError(_("Invalid email recipient: {}".format(val)))
-    return val
+    return val[0], val[1]
 
 
 def make_email_recipient_list(recipients: Optional[Union[str, Sequence[Union[str, Tuple[str, str]]]]]) -> List[Tuple[str, str]]:
@@ -58,6 +59,7 @@ def send_email(  # noqa
     files_content: Optional[Sequence[Union[Tuple[str, bytes], Tuple[str, bytes, str]]]] = None,
     cc_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
     bcc_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
+    reply_to_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
     exceptions: bool = False,
 ) -> int:
     """Sends email. Supports both SendGrid API client and SMTP connection.
@@ -73,6 +75,7 @@ def send_email(  # noqa
         files_content: List of (filename, bytes, mimetype="") file contents to attach.
         cc_recipients: List of "Cc" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
         bcc_recipients: List of "Bcc" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
+        reply_to_recipients: List of "Reply-to" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
         exceptions: Raise exception if email sending fails. List of recipients; or single email (str); or comma-separated email list (str);
     (e.g. settings.ADMINS)
     (e.g. settings.ADMINS)
@@ -82,8 +85,10 @@ def send_email(  # noqa
         Status code 202 if emails were sent successfully
     """
     if hasattr(settings, "EMAIL_SENDGRID_API_KEY") and settings.EMAIL_SENDGRID_API_KEY:  # type: ignore
-        return send_email_sendgrid(recipients, subject, text, html, sender, files, files_content, cc_recipients, bcc_recipients, exceptions)
-    return send_email_smtp(recipients, subject, text, html, sender, files, files_content, cc_recipients, bcc_recipients, exceptions)
+        return send_email_sendgrid(
+            recipients, subject, text, html, sender, files, files_content, cc_recipients, bcc_recipients, reply_to_recipients, exceptions
+        )
+    return send_email_smtp(recipients, subject, text, html, sender, files, files_content, cc_recipients, bcc_recipients, reply_to_recipients, exceptions)
 
 
 def send_email_sendgrid(  # noqa
@@ -96,6 +101,7 @@ def send_email_sendgrid(  # noqa
     files_content: Optional[Sequence[Union[Tuple[str, bytes], Tuple[str, bytes, str]]]] = None,
     cc_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
     bcc_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
+    reply_to_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
     exceptions: bool = False,
     api_key: str = "",
 ) -> int:
@@ -113,6 +119,7 @@ def send_email_sendgrid(  # noqa
         files_content: List of (filename, bytes, mimetype="") file contents to attach.
         cc_recipients: List of "Cc" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
         bcc_recipients: List of "Bcc" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
+        reply_to_recipients: List of "Reply-to" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
         exceptions: Raise exception if email sending fails. List of recipients; or single email (str); or comma-separated email list (str);
         api_key: Optional Sendgrid API key. Default settings.EMAIL_SENDGRID_API_KEY.
     (e.g. settings.ADMINS)
@@ -143,6 +150,9 @@ def send_email_sendgrid(  # noqa
     recipients_clean = make_email_recipient_list(recipients)
     cc_recipients_clean = make_email_recipient_list(cc_recipients)
     bcc_recipients_clean = make_email_recipient_list(bcc_recipients)
+    reply_to_recipients_clean = make_email_recipient_list(reply_to_recipients)
+    if reply_to_recipients_clean and len(reply_to_recipients_clean) > 1:
+        raise ValidationError(_("reply-to field requires exactly one recipient"))
     subject = strip_tags(subject)
 
     try:
@@ -164,6 +174,9 @@ def send_email_sendgrid(  # noqa
             plain_text_content=text_content,
             html_content=html_content,
         )
+        if reply_to_recipients_clean:
+            recipient = reply_to_recipients_clean[0]
+            mail.reply_to = sendgrid.ReplyTo(email=recipient[1], name=recipient[0])
         mail.add_personalization(personalization)
 
         # stop SendGrid from replacing all links in the email
@@ -223,9 +236,11 @@ def send_email_smtp(  # noqa
     files_content: Optional[Sequence[Union[Tuple[str, bytes], Tuple[str, bytes, str]]]] = None,
     cc_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
     bcc_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
+    reply_to_recipients: Optional[Sequence[Union[str, Tuple[str, str]]]] = None,
     exceptions: bool = False,
 ) -> int:
-    """Sends email using SMTP connection using standard Django email settings.
+    """
+    Sends email using SMTP connection using standard Django email settings.
 
     For example, to send email via Gmail:
     (Note that you might need to generate app-specific password at https://myaccount.google.com/apppasswords)
@@ -246,6 +261,7 @@ def send_email_smtp(  # noqa
         files_content: List of (filename, bytes, mimetype="") file contents to attach.
         cc_recipients: List of "Cc" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
         bcc_recipients: List of "Bcc" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
+        reply_to_recipients: List of "Reply-to" recipients (if any). Single email (str); or comma-separated email list (str); or list of name-email pairs
         exceptions: Raise exception if email sending fails. List of recipients; or single email (str); or comma-separated email list (str);
     (e.g. settings.ADMINS)
     (e.g. settings.ADMINS)
@@ -262,6 +278,9 @@ def send_email_smtp(  # noqa
     recipients_clean = make_email_recipient_list(recipients)
     cc_recipients_clean = make_email_recipient_list(cc_recipients)
     bcc_recipients_clean = make_email_recipient_list(bcc_recipients)
+    reply_to_recipients_clean = make_email_recipient_list(reply_to_recipients)
+    if reply_to_recipients_clean and len(reply_to_recipients_clean) > 1:
+        raise ValidationError(_("reply-to field requires exactly one recipient"))
     subject = strip_tags(subject)
 
     try:
@@ -272,6 +291,7 @@ def send_email_smtp(  # noqa
             to=['"{}" <{}>'.format(*r) for r in recipients_clean],
             bcc=['"{}" <{}>'.format(*r) for r in bcc_recipients_clean],
             cc=['"{}" <{}>'.format(*r) for r in cc_recipients_clean],
+            reply_to=['"{}" <{}>'.format(*r) for r in reply_to_recipients_clean] if reply_to_recipients_clean else None,
         )
         for filename in files:
             if filename:

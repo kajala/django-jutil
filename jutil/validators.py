@@ -7,6 +7,7 @@ from decimal import Decimal
 from random import randint
 from typing import Tuple, Optional, Any, List, Dict
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.utils.timezone import now
 from django.utils.translation import gettext as _
 from jutil.bank_const_iban import IBAN_LENGTH_BY_COUNTRY
@@ -17,7 +18,6 @@ from jutil.bank_const_dk import DK_BANK_CLEARING_MAP
 from jutil.bank_const_fi import FI_BIC_BY_ACCOUNT_NUMBER, FI_BANK_NAME_BY_BIC
 from jutil.bank_const_se import SE_BANK_CLEARING_LIST
 
-EMAIL_VALIDATOR = re.compile(r"[a-zA-Z0-9\._+-]+@[a-zA-Z0-9\._-]+\.[a-zA-Z]+")
 PHONE_FILTER = re.compile(r"[^+0-9]")
 PHONE_VALIDATOR = re.compile(r"\+?\d{6,}")
 PASSPORT_FILTER = re.compile(r"[^-A-Z0-9]")
@@ -56,14 +56,12 @@ def email_filter(v: str) -> str:
 
 
 def email_validator(v: str):
-    if not is_email(v):
-        v_str = _("Missing value") if not v else str(v)
-        raise ValidationError(_("Invalid email") + " ({})".format(v_str), code="invalid_email")
+    validate_email(email_filter(v))
 
 
 def email_sanitizer(v: str) -> str:
     v = email_filter(v)
-    if not v or not EMAIL_VALIDATOR.fullmatch(v):
+    if not v or not is_email(v):
         return ""
     return v
 
@@ -373,8 +371,11 @@ def is_email(v: str) -> bool:
     Returns:
         bool
     """
-    v = email_filter(v)
-    return bool(v and EMAIL_VALIDATOR.fullmatch(v))
+    try:
+        validate_email(email_filter(v))
+        return True
+    except ValidationError:
+        return False
 
 
 def alnum_filter(v: str, extra: str = "") -> str:
