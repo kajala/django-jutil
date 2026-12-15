@@ -556,6 +556,8 @@ def fi_payment_reference_number(num: str):
 
 def fi_payment_reference_validator(v: str):
     v = STRIP_WHITESPACE.sub("", v)
+    while v and v.startswith("0"):
+        v = v[1:]
     if fi_payment_reference_number(v[:-1]) != v:
         raise ValidationError(_("Invalid payment reference: {}").format(v))
 
